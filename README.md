@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Cutline
 
-## Getting Started
+Turn a long video into a captioned 9:16 short and put it on the calendar.
 
-First, run the development server:
+The app runs locally without Clerk, Neon, S3, OpenAI, Arcjet, or Zernio keys. Add those keys in `.env.local` when you want the hosted services. Until then it uses a dev session cookie, Docker Postgres, disk storage, a local transcript, and a local schedule record.
+
+## Run
 
 ```bash
+docker start ai-shorts-pg
+cp .env.example .env.local
+npm install
+npm run db:push
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and sign in with any email. That creates a local user with 5 credits.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`FFMPEG_PATH` and `FFPROBE_PATH` should point at ffmpeg and ffprobe. Rendering burns ASS captions into a 1080×1920 MP4.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## What each key turns on
 
-## Learn More
+| Variable | When it is set |
+| --- | --- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` | Clerk replaces the dev session |
+| `ARCJET_KEY` | Arcjet shield, bot detection, and the token bucket replace the in-process limiter |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`, `AWS_REGION` | Uploads go to S3 with a presigned PUT |
+| `OPENAI_API_KEY` | Whisper word timestamps, and highlight selection when Gemini is unset |
+| `GEMINI_API_KEY` | Gemini selects the clips |
+| `ZERNIO_API_KEY` | `POST https://api.zernio.com/v1/posts/schedule` instead of a local post id |
 
-To learn more about Next.js, take a look at the following resources:
+A relative media URL is not sent to Zernio. Scheduling against the real API requires the rendered file on S3.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Checks
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm test
+npm run typecheck
+```

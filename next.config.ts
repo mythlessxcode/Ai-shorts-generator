@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Dashboard routes read the session and the database on every request.
+  // Cache Components would require a Suspense shell around the whole product.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {
