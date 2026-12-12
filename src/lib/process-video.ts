@@ -7,7 +7,11 @@ import { defaultCaptionStyle } from "./media-types";
 import { extractWav, probeDuration } from "./ffmpeg";
 import { findHighlights } from "./highlight-model";
 import { wordsInRange } from "./highlights";
-import { absoluteStoragePath, mediaPath } from "./storage";
+import {
+  absoluteStoragePath,
+  ensureLocalStorageFile,
+  publishStorageFile,
+} from "./storage";
 import { transcribeAudio } from "./transcribe";
 
 export async function processVideo(videoId: number, user: User) {
@@ -46,12 +50,13 @@ export async function processVideo(videoId: number, user: User) {
     .where(eq(videos.id, video.id));
 
   try {
-    const source = absoluteStoragePath(video.storageKey);
+    const source = await ensureLocalStorageFile(video.storageKey);
     const duration = await probeDuration(source);
     const audioKey = `audio/${user.id}/${video.id}.wav`;
     const audioPath = absoluteStoragePath(audioKey);
     await fs.mkdir(path.dirname(audioPath), { recursive: true });
     await extractWav(source, audioPath);
+    const audioUrl = await publishStorageFile(audioKey, audioPath, "audio/wav");
 
     const transcript = await transcribeAudio(audioPath, duration);
     const found = await findHighlights(transcript.words, duration);
@@ -84,7 +89,7 @@ export async function processVideo(videoId: number, user: User) {
       .set({
         status: "completed",
         duration: Math.round(duration),
-        audioUrl: mediaPath(audioKey),
+        audioUrl,
         error: null,
       })
       .where(eq(videos.id, video.id))

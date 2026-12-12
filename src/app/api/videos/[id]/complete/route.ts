@@ -2,8 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { videos } from "@/db/schema";
-import { guardMutation } from "@/lib/api";
-import { isS3Configured } from "@/lib/env";
+import { guardMutation, parsePositiveIntId } from "@/lib/api";
 import { storageFileExists } from "@/lib/storage";
 
 export async function POST(
@@ -14,7 +13,10 @@ export async function POST(
   if (guard.error) return guard.error;
 
   const { id } = await context.params;
-  const videoId = Number(id);
+  const videoId = parsePositiveIntId(id);
+  if (!videoId) {
+    return NextResponse.json({ error: "Invalid video id." }, { status: 400 });
+  }
   const video = await db.query.videos.findFirst({
     where: and(eq(videos.id, videoId), eq(videos.userId, guard.user.clerkId)),
   });
@@ -25,13 +27,11 @@ export async function POST(
   if (video.status !== "pending_upload") {
     return NextResponse.json(video);
   }
-  if (!isS3Configured()) {
-    if (!video.storageKey || !(await storageFileExists(video.storageKey))) {
-      return NextResponse.json(
-        { error: "The file has not arrived yet." },
-        { status: 400 },
-      );
-    }
+  if (!video.storageKey || !(await storageFileExists(video.storageKey))) {
+    return NextResponse.json(
+      { error: "The file has not arrived yet." },
+      { status: 400 },
+    );
   }
 
   const [updated] = await db

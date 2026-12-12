@@ -24,4 +24,20 @@ export const defaultCaptionStyle: CaptionStyle = {
   position: 72,
 };
 
-export const captionFonts = ["DejaVu Sans", "Arial", "Impact"] as const;
+export const captionFonts = [
+  "DejaVu Sans",
+  "Liberation Sans",
+  "Liberation Sans Narrow",
+  "Open Sans",
+  "DejaVu Serif",
+] as const;
+
+export const acceptedCaptionFonts = [
+  ...captionFonts,
+  "Arial",
+  "Impact",
+] as const;
+
+export const RENDER_WIDTH = 1080;
+export const RENDER_HEIGHT = 1920;
+export const CAPTION_MARGIN_X = 70;

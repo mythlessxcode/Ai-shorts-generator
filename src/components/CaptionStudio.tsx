@@ -1,13 +1,28 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { phraseAt } from "@/lib/captions";
+import { phraseAt, resolveAssFont } from "@/lib/captions";
 import {
+  CAPTION_MARGIN_X,
+  RENDER_WIDTH,
   captionFonts,
   type CaptionStyle,
   type WordTimestamp,
 } from "@/lib/media-types";
+
+const PREVIEW_DEFAULT_WIDTH = 280;
+
+function cssFontFamily(font: string) {
+  const resolved = resolveAssFont(font);
+  if (resolved === "DejaVu Serif") {
+    return `"DejaVu Serif", Georgia, serif`;
+  }
+  if (resolved === "Liberation Sans Narrow") {
+    return `"Liberation Sans Narrow", "Arial Narrow", sans-serif`;
+  }
+  return `"${resolved}", sans-serif`;
+}
 
 export function CaptionStudio({
   clipId,
@@ -26,13 +41,27 @@ export function CaptionStudio({
   words: WordTimestamp[];
   initialStyle: CaptionStyle;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [previewWidth, setPreviewWidth] = useState(PREVIEW_DEFAULT_WIDTH);
   const [style, setStyle] = useState<CaptionStyle>(initialStyle);
   const [time, setTime] = useState(startTime);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [outputUrl, setOutputUrl] = useState(renderedUrl);
   const phrase = phraseAt(words, time);
+  const scale = previewWidth / RENDER_WIDTH;
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width && width > 0) setPreviewWidth(width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   function patch<K extends keyof CaptionStyle>(key: K, value: CaptionStyle[K]) {
     setStyle((current) => ({ ...current, [key]: value }));
@@ -61,7 +90,10 @@ export function CaptionStudio({
 
   return (
     <div className="mt-8 grid gap-6 lg:grid-cols-[280px_1fr]">
-      <div className="relative mx-auto aspect-[9/16] w-full max-w-[280px] overflow-hidden rounded-[28px] bg-black">
+      <div
+        ref={containerRef}
+        className="relative mx-auto aspect-[9/16] w-full max-w-[280px] overflow-hidden rounded-[28px] bg-black"
+      >
         <video
           ref={videoRef}
           className="h-full w-full object-cover"
@@ -88,13 +120,16 @@ export function CaptionStudio({
           }}
         />
         <div
-          className="pointer-events-none absolute inset-x-4 text-center font-bold leading-tight"
+          className="pointer-events-none absolute text-center font-bold leading-tight"
           style={{
-            top: `${style.position}%`,
+            left: `${CAPTION_MARGIN_X * scale}px`,
+            right: `${CAPTION_MARGIN_X * scale}px`,
+            bottom: `${100 - style.position}%`,
             color: style.textColor,
-            fontFamily: style.fontFamily,
-            fontSize: 22,
-            WebkitTextStroke: `${Math.max(1, style.strokeWidth / 3)}px black`,
+            fontFamily: cssFontFamily(style.fontFamily),
+            fontSize: `${Math.max(8, style.fontSize * scale)}px`,
+            paintOrder: "stroke fill",
+            WebkitTextStroke: `${(style.strokeWidth * 2 * scale).toFixed(2)}px #000000`,
           }}
         >
           {phrase.words.map((word, index) => {
@@ -128,8 +163,13 @@ export function CaptionStudio({
             value={style.fontFamily}
             onChange={(event) => patch("fontFamily", event.target.value)}
           >
+            {!captionFonts.includes(style.fontFamily as (typeof captionFonts)[number]) ? (
+              <option value={style.fontFamily}>{style.fontFamily}</option>
+            ) : null}
             {captionFonts.map((font) => (
-              <option key={font}>{font}</option>
+              <option key={font} value={font}>
+                {font}
+              </option>
             ))}
           </select>
         </label>

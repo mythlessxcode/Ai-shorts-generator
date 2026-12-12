@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { guardMutation } from "@/lib/api";
+import { guardMutation, parsePositiveIntId } from "@/lib/api";
 import { processVideo } from "@/lib/process-video";
 
 export async function POST(
@@ -10,8 +10,12 @@ export async function POST(
   if (guard.error) return guard.error;
 
   const { id } = await context.params;
+  const videoId = parsePositiveIntId(id);
+  if (!videoId) {
+    return NextResponse.json({ error: "Invalid video id." }, { status: 400 });
+  }
   try {
-    const result = await processVideo(Number(id), guard.user);
+    const result = await processVideo(videoId, guard.user);
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Processing failed.";

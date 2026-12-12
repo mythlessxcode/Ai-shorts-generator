@@ -3,6 +3,14 @@ import { getCurrentUser } from "./auth";
 import { protectRequest } from "./rate-limit";
 import type { User } from "@/db/schema";
 
+export function parsePositiveIntId(raw: string | null | undefined) {
+  if (!raw || !/^\d+$/.test(raw)) {
+    return null;
+  }
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
 export async function guardMutation(request: Request) {
   const limit = await protectRequest(request);
   if (!limit.ok) {

@@ -7,9 +7,13 @@ import { clips, videos, type User } from "@/db/schema";
 import { buildAss } from "./captions";
 import { ffmpegBin, runCommand } from "./ffmpeg";
 import { defaultCaptionStyle, type CaptionStyle } from "./media-types";
-import { absoluteStoragePath, mediaPath } from "./storage";
+import {
+  absoluteStoragePath,
+  ensureLocalStorageFile,
+  publishStorageFile,
+} from "./storage";
 
-const FONT_DIR = "/usr/share/fonts/truetype/dejavu";
+const FONT_DIR = process.env.CAPTION_FONT_DIR || "/usr/share/fonts/truetype";
 
 export function escapeFilterPath(filePath: string) {
   return filePath
@@ -61,12 +65,13 @@ export async function renderClip(
   ].join(",");
 
   try {
+    const sourcePath = await ensureLocalStorageFile(row.video.storageKey);
     await runCommand(ffmpegBin(), [
       "-y",
       "-ss",
       String(row.clip.startTime),
       "-i",
-      absoluteStoragePath(row.video.storageKey),
+      sourcePath,
       "-t",
       String(duration),
       "-vf",
@@ -85,6 +90,25 @@ export async function renderClip(
       "128k",
       outputPath,
     ]);
+    const renderedVideoUrl = await publishStorageFile(
+      outputKey,
+      outputPath,
+      "video/mp4",
+    );
+    await fs.rm(assPath, { force: true });
+    const [updated] = await db
+      .update(clips)
+      .set({
+        status: "rendered",
+        captionStyle,
+        renderedStorageKey: outputKey,
+        renderedVideoUrl,
+        error: null,
+      })
+      .where(eq(clips.id, clipId))
+      .returning();
+
+    return updated;
   } catch (error) {
     await fs.rm(assPath, { force: true });
     const message = error instanceof Error ? error.message : "Render failed.";
@@ -94,19 +118,4 @@ export async function renderClip(
       .where(eq(clips.id, clipId));
     throw new Error("Render failed.");
   }
-
-  await fs.rm(assPath, { force: true });
-  const [updated] = await db
-    .update(clips)
-    .set({
-      status: "rendered",
-      captionStyle,
-      renderedStorageKey: outputKey,
-      renderedVideoUrl: mediaPath(outputKey),
-      error: null,
-    })
-    .where(eq(clips.id, clipId))
-    .returning();
-
-  return updated;
 }

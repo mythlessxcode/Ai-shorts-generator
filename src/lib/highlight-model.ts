@@ -1,5 +1,6 @@
 import type { WordTimestamp } from "@/db/schema";
 import { isGeminiConfigured, isOpenAiConfigured } from "./env";
+import { generateGeminiContent } from "./gemini";
 import {
   HIGHLIGHT_PROMPT,
   parseHighlightResponse,
@@ -55,23 +56,10 @@ async function askOpenAi(prompt: string) {
 }
 
 async function askGemini(prompt: string) {
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-      }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Gemini failed (${response.status}).`);
-  }
-  const payload = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  return payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  return generateGeminiContent([{ text: prompt }], {
+    temperature: 0.2,
+    responseMimeType: "application/json",
+  });
 }
 
 export type { Highlight };

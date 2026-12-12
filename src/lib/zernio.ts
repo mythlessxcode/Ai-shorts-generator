@@ -17,6 +17,22 @@ export function buildScheduleBody(params: SchedulePostParams) {
   };
 }
 
+export function isPublicMediaUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return false;
+    }
+    return (
+      parsed.hostname !== "localhost" &&
+      parsed.hostname !== "127.0.0.1" &&
+      parsed.hostname !== "0.0.0.0"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function schedulePost(params: SchedulePostParams) {
   const body = buildScheduleBody(params);
   if (!isZernioConfigured()) {
@@ -27,7 +43,7 @@ export async function schedulePost(params: SchedulePostParams) {
     };
   }
 
-  if (params.videoUrl.startsWith("/")) {
+  if (!isPublicMediaUrl(params.videoUrl)) {
     throw new Error(
       "Zernio needs a public media URL. Put the render in S3 before scheduling.",
     );

@@ -1,7 +1,15 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { isS3Configured } from "./env";
 import { isSafeStorageKey, safeFileName } from "./upload-rules";
 
@@ -29,23 +37,42 @@ export function buildStorageKey(userId: number, fileName: string, prefix = "uplo
   return `${prefix}/${userId}/${crypto.randomUUID()}-${safeFileName(fileName)}`;
 }
 
+function s3Client() {
+  return new S3Client({ region: process.env.AWS_REGION });
+}
+
+function s3Bucket() {
+  const bucket = process.env.AWS_S3_BUCKET_NAME;
+  if (!bucket) {
+    throw new Error("AWS_S3_BUCKET_NAME is not set.");
+  }
+  return bucket;
+}
+
+export function s3PublicUrl(key: string) {
+  const encodedKey = key.split("/").map(encodeURIComponent).join("/");
+  const customBase = process.env.AWS_S3_PUBLIC_URL?.replace(/\/+$/, "");
+  if (customBase) {
+    return `${customBase}/${encodedKey}`;
+  }
+  return `https://${s3Bucket()}.s3.${process.env.AWS_REGION}.amazonaws.com/${encodedKey}`;
+}
+
 export async function createUploadTarget(input: {
   key: string;
   contentType: string;
 }) {
   if (isS3Configured()) {
-    const client = new S3Client({ region: process.env.AWS_REGION });
     const command = new PutObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET_NAME,
+      Bucket: s3Bucket(),
       Key: input.key,
       ContentType: input.contentType,
     });
-    const uploadUrl = await getSignedUrl(client, command, { expiresIn: 900 });
-    const publicUrl = `https://${process.env.AWS_S3_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${input.key}`;
+    const uploadUrl = await getSignedUrl(s3Client(), command, { expiresIn: 900 });
     return {
       mode: "s3" as const,
       uploadUrl,
-      publicUrl,
+      publicUrl: s3PublicUrl(input.key),
       headers: { "Content-Type": input.contentType },
     };
   }
@@ -96,9 +123,97 @@ export async function writeStorageFile(
   return received;
 }
 
+/**
+ * Ensures a storage key exists on local disk, downloading from S3 if needed.
+ */
+export async function ensureLocalStorageFile(key: string) {
+  const localPath = absoluteStoragePath(key);
+  const existing = await fs.stat(localPath).catch(() => null);
+  if (existing) {
+    return localPath;
+  }
+
+  if (!isS3Configured()) {
+    throw new Error(`Media file is missing from local storage: ${key}`);
+  }
+
+  const response = await s3Client().send(
+    new GetObjectCommand({
+      Bucket: s3Bucket(),
+      Key: key,
+    }),
+  );
+  if (!response.Body) {
+    throw new Error(`S3 returned an empty body for ${key}`);
+  }
+
+  await fs.mkdir(path.dirname(localPath), { recursive: true });
+  const tempPath = `${localPath}.tmp-${crypto.randomUUID()}`;
+  try {
+    await pipeline(
+      response.Body as Readable,
+      createWriteStream(tempPath),
+    );
+    await fs.rename(tempPath, localPath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true });
+    throw error;
+  }
+
+  return localPath;
+}
+
+/**
+ * Uploads a locally generated file to S3 when configured and returns its URL.
+ */
+export async function publishStorageFile(
+  key: string,
+  localPath: string,
+  contentType = contentTypeForKey(key),
+) {
+  if (!isS3Configured()) {
+    return mediaPath(key);
+  }
+
+  const stat = await fs.stat(localPath);
+  await s3Client().send(
+    new PutObjectCommand({
+      Bucket: s3Bucket(),
+      Key: key,
+      Body: createReadStream(localPath),
+      ContentLength: stat.size,
+      ContentType: contentType,
+    }),
+  );
+
+  return s3PublicUrl(key);
+}
+
+export async function createSignedReadUrl(key: string, expiresIn = 3600) {
+  const command = new GetObjectCommand({
+    Bucket: s3Bucket(),
+    Key: key,
+  });
+  return getSignedUrl(s3Client(), command, { expiresIn });
+}
+
 export async function storageFileExists(key: string) {
   try {
     await fs.stat(absoluteStoragePath(key));
+    return true;
+  } catch {
+    if (!isS3Configured()) {
+      return false;
+    }
+  }
+
+  try {
+    await s3Client().send(
+      new HeadObjectCommand({
+        Bucket: s3Bucket(),
+        Key: key,
+      }),
+    );
     return true;
   } catch {
     return false;

@@ -3,8 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { clips, socialAccounts, videos } from "@/db/schema";
-import { guardMutation } from "@/lib/api";
+import { guardMutation, parsePositiveIntId } from "@/lib/api";
+import { isS3Configured } from "@/lib/env";
 import { socialPlatforms } from "@/lib/platforms";
+import { absoluteStoragePath, publishStorageFile } from "@/lib/storage";
 import { schedulePost } from "@/lib/zernio";
 
 const bodySchema = z.object({
@@ -35,11 +37,15 @@ export async function POST(
   }
 
   const { id } = await context.params;
+  const clipId = parsePositiveIntId(id);
+  if (!clipId) {
+    return NextResponse.json({ error: "Invalid clip id." }, { status: 400 });
+  }
   const [row] = await db
     .select({ clip: clips, video: videos })
     .from(clips)
     .innerJoin(videos, eq(clips.videoId, videos.id))
-    .where(and(eq(clips.id, Number(id)), eq(videos.userId, guard.user.clerkId)))
+    .where(and(eq(clips.id, clipId), eq(videos.userId, guard.user.clerkId)))
     .limit(1);
 
   if (!row) {
@@ -74,9 +80,30 @@ export async function POST(
     .filter(Boolean)
     .join("\n");
 
+  let videoUrl = row.clip.renderedVideoUrl;
+  if (
+    isS3Configured() &&
+    videoUrl.startsWith("/") &&
+    row.clip.renderedStorageKey
+  ) {
+    try {
+      const localPath = absoluteStoragePath(row.clip.renderedStorageKey);
+      videoUrl = await publishStorageFile(
+        row.clip.renderedStorageKey,
+        localPath,
+        "video/mp4",
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "Re-render the short to publish it to S3 before scheduling." },
+        { status: 400 },
+      );
+    }
+  }
+
   try {
     const post = await schedulePost({
-      videoUrl: row.clip.renderedVideoUrl,
+      videoUrl,
       caption,
       scheduledDate: when.toISOString(),
       platforms: parsed.data.platforms,
@@ -85,6 +112,7 @@ export async function POST(
       .update(clips)
       .set({
         status: "scheduled",
+        renderedVideoUrl: videoUrl,
         scheduledAt: when,
         socialPostId: String(post.id),
         platforms: parsed.data.platforms,

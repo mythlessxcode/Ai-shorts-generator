@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { ProcessButton } from "@/components/ProcessButton";
 import { db } from "@/db";
 import { clips, videos } from "@/db/schema";
+import { parsePositiveIntId } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
 
 export default async function VideoPage({
@@ -15,8 +16,10 @@ export default async function VideoPage({
   if (!user) redirect("/sign-in");
 
   const { id } = await params;
+  const videoId = parsePositiveIntId(id);
+  if (!videoId) notFound();
   const video = await db.query.videos.findFirst({
-    where: and(eq(videos.id, Number(id)), eq(videos.userId, user.clerkId)),
+    where: and(eq(videos.id, videoId), eq(videos.userId, user.clerkId)),
   });
   if (!video) notFound();
 

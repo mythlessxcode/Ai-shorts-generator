@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { videos } from "@/db/schema";
+import { parsePositiveIntId } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
 import { isS3Configured } from "@/lib/env";
 import { writeStorageFile } from "@/lib/storage";
@@ -20,8 +21,10 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const videoId = Number(new URL(request.url).searchParams.get("videoId"));
-  if (!Number.isInteger(videoId)) {
+  const videoId = parsePositiveIntId(
+    new URL(request.url).searchParams.get("videoId"),
+  );
+  if (!videoId) {
     return NextResponse.json({ error: "Missing video." }, { status: 400 });
   }
 

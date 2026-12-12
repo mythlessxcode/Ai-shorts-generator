@@ -5,6 +5,7 @@ import { SchedulePanel } from "@/components/SchedulePanel";
 import { CaptionStudio } from "@/components/CaptionStudio";
 import { db } from "@/db";
 import { clips, socialAccounts, videos } from "@/db/schema";
+import { parsePositiveIntId } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
 import { defaultCaptionStyle } from "@/lib/media-types";
 
@@ -17,11 +18,13 @@ export default async function ClipPage({
   if (!user) redirect("/sign-in");
 
   const { id } = await params;
+  const clipId = parsePositiveIntId(id);
+  if (!clipId) notFound();
   const [row] = await db
     .select({ clip: clips, video: videos })
     .from(clips)
     .innerJoin(videos, eq(clips.videoId, videos.id))
-    .where(and(eq(clips.id, Number(id)), eq(videos.userId, user.clerkId)))
+    .where(and(eq(clips.id, clipId), eq(videos.userId, user.clerkId)))
     .limit(1);
   if (!row) notFound();
 

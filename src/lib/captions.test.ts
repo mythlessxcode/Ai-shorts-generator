@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultCaptionStyle } from "./media-types";
-import { assColor, buildAss, phraseAt } from "./captions";
+import { assColor, buildAss, phraseAt, resolveAssFont } from "./captions";
 
 const words = [
   { word: "the", start: 0, end: 0.4 },
@@ -30,5 +30,11 @@ describe("captions", () => {
     expect(ass.match(/Dialogue:/g)).toHaveLength(5);
     expect(ass).toContain("{\\c&H004AFFD6&}SECRET");
     expect(ass).toContain("{\\c&H00FFFFFF&}THE");
+  });
+
+  it("maps legacy Windows fonts to installed Linux equivalents", () => {
+    expect(resolveAssFont("Arial")).toBe("Liberation Sans");
+    expect(resolveAssFont("Impact")).toBe("Liberation Sans Narrow");
+    expect(resolveAssFont("Open Sans")).toBe("Open Sans");
   });
 });

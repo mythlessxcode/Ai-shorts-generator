@@ -1,4 +1,20 @@
-import type { CaptionStyle, WordTimestamp } from "./media-types";
+import {
+  CAPTION_MARGIN_X,
+  RENDER_HEIGHT,
+  RENDER_WIDTH,
+  type CaptionStyle,
+  type WordTimestamp,
+} from "./media-types";
+
+const FONT_ALIASES: Record<string, string> = {
+  Arial: "Liberation Sans",
+  Impact: "Liberation Sans Narrow",
+};
+
+export function resolveAssFont(fontFamily: string) {
+  const clean = fontFamily.replace(/,/g, "").trim();
+  return FONT_ALIASES[clean] ?? clean;
+}
 
 export function phraseAt(words: WordTimestamp[], time: number, size = 4) {
   if (words.length === 0) {
@@ -45,19 +61,19 @@ export function buildAss(
   style: CaptionStyle,
   clipStart: number,
 ) {
-  const marginV = Math.round(((100 - style.position) / 100) * 1920);
+  const marginV = Math.round(((100 - style.position) / 100) * RENDER_HEIGHT);
   const primary = assColor(style.textColor);
   const highlight = assColor(style.highlightColor);
-  const font = style.fontFamily.replace(/,/g, "");
+  const font = resolveAssFont(style.fontFamily);
   const header = `[Script Info]
 ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
+PlayResX: ${RENDER_WIDTH}
+PlayResY: ${RENDER_HEIGHT}
 WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Caption,${font},${Math.round(style.fontSize)},${primary},${primary},&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${Math.round(style.strokeWidth)},0,2,70,70,${marginV},1
+Style: Caption,${font},${Math.round(style.fontSize)},${primary},${primary},&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${Math.round(style.strokeWidth)},0,2,${CAPTION_MARGIN_X},${CAPTION_MARGIN_X},${marginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

@@ -6,7 +6,13 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { clips, videos } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { absoluteStoragePath, contentTypeForKey, mediaPath } from "@/lib/storage";
+import { isS3Configured } from "@/lib/env";
+import {
+  absoluteStoragePath,
+  contentTypeForKey,
+  createSignedReadUrl,
+  mediaPath,
+} from "@/lib/storage";
 import { isSafeStorageKey } from "@/lib/upload-rules";
 
 export async function GET(
@@ -48,6 +54,9 @@ export async function GET(
   const filePath = absoluteStoragePath(key);
   const fileStat = await stat(filePath).catch(() => null);
   if (!fileStat) {
+    if (isS3Configured()) {
+      return NextResponse.redirect(await createSignedReadUrl(key));
+    }
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
 

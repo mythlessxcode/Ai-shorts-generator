@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { guardMutation } from "@/lib/api";
-import { captionFonts, type CaptionStyle } from "@/lib/media-types";
+import { guardMutation, parsePositiveIntId } from "@/lib/api";
+import { acceptedCaptionFonts, type CaptionStyle } from "@/lib/media-types";
 import { renderClip } from "@/lib/render-clip";
 
 const styleSchema = z.object({
-  fontFamily: z.enum(captionFonts),
+  fontFamily: z.enum(acceptedCaptionFonts),
   fontSize: z.number().min(32).max(120),
   uppercase: z.boolean(),
   strokeWidth: z.number().min(0).max(12),
@@ -32,9 +32,13 @@ export async function POST(
   }
 
   const { id } = await context.params;
+  const clipId = parsePositiveIntId(id);
+  if (!clipId) {
+    return NextResponse.json({ error: "Invalid clip id." }, { status: 400 });
+  }
   try {
     const clip = await renderClip(
-      Number(id),
+      clipId,
       guard.user,
       parsed?.success ? parsed.data : undefined,
     );
